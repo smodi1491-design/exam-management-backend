@@ -48,6 +48,37 @@ public class AdmitCardController {
         return ResponseEntity.ok(candidate);
     }
 
+    /**
+     * Generates and streams the Admit Card PDF directly as a downloadable attachment.
+     */
+    @GetMapping("/download/{roll}")
+    public ResponseEntity<InputStreamResource> downloadAdmitCardPdf(@PathVariable String roll) {
+        String cleanRoll = roll.trim();
+        Candidate candidate = findCandidate(cleanRoll);
+
+        if (candidate == null) {
+            return ResponseEntity.notFound().build();
+        }
+
+        try {
+            AdmitCardGenerator generator = new AdmitCardGenerator();
+            String pdfPath = generator.generateAdmitCard(candidate);
+            if (pdfPath != null) {
+                File pdfFile = new File(pdfPath);
+                if (pdfFile.exists()) {
+                    return ResponseEntity.ok()
+                            .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + cleanRoll + "_AdmitCard.pdf\"")
+                            .contentType(MediaType.APPLICATION_PDF)
+                            .contentLength(pdfFile.length())
+                            .body(new InputStreamResource(new FileInputStream(pdfFile)));
+                }
+            }
+        } catch (Exception e) {
+            System.err.println("Error downloading admit card PDF: " + e.getMessage());
+        }
+        return ResponseEntity.internalServerError().build();
+    }
+
     @GetMapping("/photo/{roll}")
     public ResponseEntity<InputStreamResource> getPhoto(@PathVariable String roll) {
         try {

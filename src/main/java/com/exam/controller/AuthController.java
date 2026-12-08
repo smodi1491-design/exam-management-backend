@@ -17,6 +17,7 @@ import com.exam.entity.User;
 import com.exam.jwt.JwtUtil;
 import com.exam.repository.OtpVerificationRepository;
 import com.exam.repository.UserRepository;
+import com.exam.service.OtpDeliveryService;
 
 @RestController
 @RequestMapping("/api/auth")
@@ -30,16 +31,19 @@ public class AuthController {
     private final UserRepository userRepository;
     private final OtpVerificationRepository otpRepository;
     private final PasswordEncoder passwordEncoder;
+    private final OtpDeliveryService otpDeliveryService;
 
     public AuthController(
             JwtUtil jwtUtil,
             UserRepository userRepository,
             OtpVerificationRepository otpRepository,
-            PasswordEncoder passwordEncoder) {
+            PasswordEncoder passwordEncoder,
+            OtpDeliveryService otpDeliveryService) {
         this.jwtUtil = jwtUtil;
         this.userRepository = userRepository;
         this.otpRepository = otpRepository;
         this.passwordEncoder = passwordEncoder;
+        this.otpDeliveryService = otpDeliveryService;
     }
 
     // 1. Admin JWT Login
@@ -64,14 +68,16 @@ public class AuthController {
         }
 
         String otp = createAndSaveOtp(cleanEmail, "EMAIL");
-        System.out.println("[OTP] Email=" + cleanEmail + " OTP=" + otp);
+        try {
+            otpDeliveryService.sendEmailOtp(cleanEmail, otp);
+        } catch (IllegalStateException ex) {
+            return ResponseEntity.status(503).body(Map.of("success", false, "message", ex.getMessage()));
+        }
 
         return ResponseEntity.ok(Map.of(
                 "success", true,
-                "deliveryMode", "PORTAL_DEMO",
-                "otp", otp,
                 "expiresInMinutes", OTP_EXPIRY_MINUTES,
-                "message", "6-digit Gmail / Email OTP generated (valid for 10 minutes)."));
+                "message", "6-digit OTP sent to " + cleanEmail + ". Please check your Gmail inbox."));
     }
 
     // 2A-2. Step 1 Verify: Verify Gmail / Email OTP
@@ -110,14 +116,16 @@ public class AuthController {
         }
 
         String otp = createAndSaveOtp(cleanMobile, "MOBILE");
-        System.out.println("[OTP] Mobile=" + cleanMobile + " OTP=" + otp);
+        try {
+            otpDeliveryService.sendMobileOtp(cleanMobile, otp);
+        } catch (IllegalStateException ex) {
+            return ResponseEntity.status(503).body(Map.of("success", false, "message", ex.getMessage()));
+        }
 
         return ResponseEntity.ok(Map.of(
                 "success", true,
-                "deliveryMode", "PORTAL_DEMO",
-                "otp", otp,
                 "expiresInMinutes", OTP_EXPIRY_MINUTES,
-                "message", "6-digit Mobile Number OTP generated (valid for 10 minutes)."));
+                "message", "6-digit SMS OTP sent to your Mobile Number. Please check your phone messages."));
     }
 
     // 2B-2. Step 2 Verify: Verify Mobile Number OTP
@@ -158,16 +166,17 @@ public class AuthController {
 
         String emailOtp = createAndSaveOtp(cleanEmail, "EMAIL");
         String mobileOtp = createAndSaveOtp(cleanMobile, "MOBILE");
-
-        System.out.println("[OTP] Email=" + cleanEmail + " OTP=" + emailOtp + " | Mobile=" + cleanMobile + " OTP=" + mobileOtp);
+        try {
+            otpDeliveryService.sendEmailOtp(cleanEmail, emailOtp);
+            otpDeliveryService.sendMobileOtp(cleanMobile, mobileOtp);
+        } catch (IllegalStateException ex) {
+            return ResponseEntity.status(503).body(Map.of("success", false, "message", ex.getMessage()));
+        }
 
         Map<String, Object> response = new HashMap<>();
         response.put("success", true);
-        response.put("deliveryMode", "PORTAL_DEMO");
-        response.put("emailOtp", emailOtp);
-        response.put("mobileOtp", mobileOtp);
         response.put("expiresInMinutes", OTP_EXPIRY_MINUTES);
-        response.put("message", "OTP generated for Gmail/Email and Mobile confirmation (valid for 10 minutes).");
+        response.put("message", "OTPs sent to your Gmail inbox and Mobile Number (valid for 10 minutes).");
         return ResponseEntity.ok(response);
     }
 

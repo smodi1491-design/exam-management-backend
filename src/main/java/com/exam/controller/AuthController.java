@@ -52,7 +52,95 @@ public class AuthController {
         return ResponseEntity.badRequest().build();
     }
 
-    // 2A. Send Email (Gmail) & Mobile Registration OTPs
+    // 2A-1. Step 1: Send Gmail / Email OTP first
+    @PostMapping("/send-email-otp")
+    public ResponseEntity<?> sendEmailOtp(@RequestBody Map<String, String> request) {
+        String cleanEmail = normalizeEmail(request.get("email"));
+        if (cleanEmail.isEmpty() || !cleanEmail.matches("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$")) {
+            return ResponseEntity.badRequest().body(Map.of("success", false, "message", "Please enter a valid Email / Gmail address."));
+        }
+        if (userRepository.existsByEmail(cleanEmail)) {
+            return ResponseEntity.badRequest().body(Map.of("success", false, "message", "Email is already registered"));
+        }
+
+        String otp = createAndSaveOtp(cleanEmail, "EMAIL");
+        System.out.println("[OTP] Email=" + cleanEmail + " OTP=" + otp);
+
+        return ResponseEntity.ok(Map.of(
+                "success", true,
+                "deliveryMode", "PORTAL_DEMO",
+                "otp", otp,
+                "expiresInMinutes", OTP_EXPIRY_MINUTES,
+                "message", "6-digit Gmail / Email OTP generated (valid for 10 minutes)."));
+    }
+
+    // 2A-2. Step 1 Verify: Verify Gmail / Email OTP
+    @PostMapping("/verify-email-otp")
+    public ResponseEntity<?> verifyEmailOtp(@RequestBody Map<String, String> request) {
+        String cleanEmail = normalizeEmail(request.get("email"));
+        String otp = request.get("otp") != null ? request.get("otp").trim() : "";
+
+        if (cleanEmail.isEmpty()) {
+            return ResponseEntity.badRequest().body(Map.of("success", false, "message", "Email / Gmail address is required."));
+        }
+        String error = verifyChannelOtp(cleanEmail, "EMAIL", otp, "Gmail / Email");
+        if (error != null) {
+            return ResponseEntity.badRequest().body(Map.of("success", false, "message", error));
+        }
+
+        return ResponseEntity.ok(Map.of(
+                "success", true,
+                "emailVerified", true,
+                "message", "Gmail / Email verified! Now verify your Mobile Number OTP."));
+    }
+
+    // 2B-1. Step 2: Send Mobile OTP (after Gmail / Email is verified)
+    @PostMapping("/send-mobile-otp")
+    public ResponseEntity<?> sendMobileOtp(@RequestBody Map<String, String> request) {
+        String cleanEmail = normalizeEmail(request.get("email"));
+        String cleanMobile = normalizeMobile(request.get("mobileNumber"));
+
+        if (cleanEmail.isEmpty() || !hasVerifiedOtp(cleanEmail, "EMAIL")) {
+            return ResponseEntity.badRequest().body(Map.of(
+                    "success", false,
+                    "message", "Please verify your Gmail / Email OTP first before requesting a Mobile OTP."));
+        }
+        if (cleanMobile.length() != 10) {
+            return ResponseEntity.badRequest().body(Map.of("success", false, "message", "Please enter a valid 10-digit Mobile Number."));
+        }
+
+        String otp = createAndSaveOtp(cleanMobile, "MOBILE");
+        System.out.println("[OTP] Mobile=" + cleanMobile + " OTP=" + otp);
+
+        return ResponseEntity.ok(Map.of(
+                "success", true,
+                "deliveryMode", "PORTAL_DEMO",
+                "otp", otp,
+                "expiresInMinutes", OTP_EXPIRY_MINUTES,
+                "message", "6-digit Mobile Number OTP generated (valid for 10 minutes)."));
+    }
+
+    // 2B-2. Step 2 Verify: Verify Mobile Number OTP
+    @PostMapping("/verify-mobile-otp")
+    public ResponseEntity<?> verifyMobileOtp(@RequestBody Map<String, String> request) {
+        String cleanMobile = normalizeMobile(request.get("mobileNumber"));
+        String otp = request.get("otp") != null ? request.get("otp").trim() : "";
+
+        if (cleanMobile.length() != 10) {
+            return ResponseEntity.badRequest().body(Map.of("success", false, "message", "Valid 10-digit Mobile Number is required."));
+        }
+        String error = verifyChannelOtp(cleanMobile, "MOBILE", otp, "Mobile Number");
+        if (error != null) {
+            return ResponseEntity.badRequest().body(Map.of("success", false, "message", error));
+        }
+
+        return ResponseEntity.ok(Map.of(
+                "success", true,
+                "mobileVerified", true,
+                "message", "Mobile Number OTP verified! You can now complete registration."));
+    }
+
+    // 2A. Send Email (Gmail) & Mobile Registration OTPs (combined endpoint retained)
     @PostMapping("/send-otp")
     public ResponseEntity<?> sendRegistrationOtps(@RequestBody Map<String, String> request) {
         String cleanEmail = normalizeEmail(request.get("email"));

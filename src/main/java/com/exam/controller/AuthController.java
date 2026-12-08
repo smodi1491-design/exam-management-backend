@@ -113,4 +113,39 @@ public class AuthController {
 
         return ResponseEntity.ok(response);
     }
+
+    // 4. Candidate Forgot / Reset Password (verifies registered email + mobileNumber)
+    @PostMapping("/forgot-password")
+    public ResponseEntity<?> forgotPassword(@RequestBody Map<String, String> request) {
+        String email = request.get("email");
+        String mobile = request.get("mobileNumber");
+        String newPassword = request.get("newPassword");
+
+        if (email == null || email.isBlank() || mobile == null || mobile.isBlank()
+                || newPassword == null || newPassword.isBlank()) {
+            return ResponseEntity.badRequest().body(Map.of("message", "Email, mobile number, and new password are required"));
+        }
+
+        if (newPassword.trim().length() < 6) {
+            return ResponseEntity.badRequest().body(Map.of("message", "New password must be at least 6 characters"));
+        }
+
+        Optional<User> userOpt = userRepository.findByEmail(email.trim().toLowerCase());
+        if (userOpt.isEmpty()) {
+            return ResponseEntity.status(404).body(Map.of("message", "No registered account found with this email"));
+        }
+
+        User user = userOpt.get();
+        String storedMobile = user.getMobileNumber() != null ? user.getMobileNumber().trim() : "";
+        if (!storedMobile.equals(mobile.trim())) {
+            return ResponseEntity.badRequest().body(Map.of("message", "Mobile number does not match our records"));
+        }
+
+        user.setPassword(passwordEncoder.encode(newPassword.trim()));
+        userRepository.save(user);
+
+        return ResponseEntity.ok(Map.of(
+                "success", true,
+                "message", "Password reset successful! You can now sign in with your new password."));
+    }
 }

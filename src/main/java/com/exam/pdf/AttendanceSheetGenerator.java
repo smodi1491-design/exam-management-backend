@@ -6,6 +6,7 @@ import java.io.FileOutputStream;
 import java.util.List;
 
 import com.exam.entity.Candidate;
+import com.exam.util.StoragePathUtil;
 import com.lowagie.text.Document;
 import com.lowagie.text.Element;
 import com.lowagie.text.Font;
@@ -25,13 +26,8 @@ public class AttendanceSheetGenerator {
 
     public String generateAttendanceSheet(List<Candidate> candidates, String examCenter, String roomNumber) {
 
-        String outputDir = "D:\\ExamDate\\pdf\\Attendance_Sheet";
-        File dir = new File(outputDir);
-        if (!dir.exists()) {
-            dir.mkdirs();
-        }
-
-        String filePath = outputDir + "\\AttendanceSheet.pdf";
+        String outputDir = StoragePathUtil.getAttendancePdfDir();
+        String filePath = outputDir + File.separator + "AttendanceSheet.pdf";
 
         try {
             Document document = new Document(PageSize.A4, 15, 15, 15, 15);
@@ -130,10 +126,16 @@ public class AttendanceSheetGenerator {
                     photoCell.setPadding(2f);
 
                     try {
-                        Image photo = Image.getInstance(c.getPhotoPath());
-                        photo.scaleAbsolute(70f, 92f);
-                        photo.setAlignment(Image.ALIGN_CENTER);
-                        photoCell.addElement(photo);
+                        Image photo = StoragePathUtil.loadImageForPdf(c.getPhotoData(), c.getPhotoPath(), StoragePathUtil.getPhotoDir());
+                        if (photo != null) {
+                            photo.scaleAbsolute(70f, 92f);
+                            photo.setAlignment(Image.ALIGN_CENTER);
+                            photoCell.addElement(photo);
+                        } else {
+                            Paragraph noPhoto = new Paragraph("NO PHOTO", fLabel);
+                            noPhoto.setAlignment(Element.ALIGN_CENTER);
+                            photoCell.addElement(noPhoto);
+                        }
                     } catch (Exception e) {
                         Paragraph noPhoto = new Paragraph("NO PHOTO", fLabel);
                         noPhoto.setAlignment(Element.ALIGN_CENTER);
@@ -233,10 +235,16 @@ public class AttendanceSheetGenerator {
                     sampleSigEng.setHorizontalAlignment(Element.ALIGN_CENTER);
                     sampleSigEng.setVerticalAlignment(Element.ALIGN_MIDDLE);
                     try {
-                        Image sigImg = Image.getInstance(c.getSignaturePath());
-                        sigImg.scaleAbsolute(70f, 18f);
-                        sigImg.setAlignment(Image.ALIGN_CENTER);
-                        sampleSigEng.addElement(sigImg);
+                        Image sigImg = StoragePathUtil.loadImageForPdf(c.getSignatureData(), c.getSignaturePath(), StoragePathUtil.getSignatureDir());
+                        if (sigImg != null) {
+                            sigImg.scaleAbsolute(70f, 18f);
+                            sigImg.setAlignment(Image.ALIGN_CENTER);
+                            sampleSigEng.addElement(sigImg);
+                        } else {
+                            Paragraph pSample = new Paragraph(c.getName(), fSignLabel);
+                            pSample.setAlignment(Element.ALIGN_CENTER);
+                            sampleSigEng.addElement(pSample);
+                        }
                     } catch (Exception e) {
                         Paragraph pSample = new Paragraph(c.getName(), fSignLabel);
                         pSample.setAlignment(Element.ALIGN_CENTER);
@@ -271,10 +279,16 @@ public class AttendanceSheetGenerator {
                     sampleSigHindi.setHorizontalAlignment(Element.ALIGN_CENTER);
                     sampleSigHindi.setVerticalAlignment(Element.ALIGN_MIDDLE);
                     try {
-                        Image sigImg = Image.getInstance(c.getSignaturePath());
-                        sigImg.scaleAbsolute(70f, 18f);
-                        sigImg.setAlignment(Image.ALIGN_CENTER);
-                        sampleSigHindi.addElement(sigImg);
+                        Image sigImg = StoragePathUtil.loadImageForPdf(c.getSignatureData(), c.getSignaturePath(), StoragePathUtil.getSignatureDir());
+                        if (sigImg != null) {
+                            sigImg.scaleAbsolute(70f, 18f);
+                            sigImg.setAlignment(Image.ALIGN_CENTER);
+                            sampleSigHindi.addElement(sigImg);
+                        } else {
+                            Paragraph pSampleH = new Paragraph(c.getName(), fSignLabel);
+                            pSampleH.setAlignment(Element.ALIGN_CENTER);
+                            sampleSigHindi.addElement(pSampleH);
+                        }
                     } catch (Exception e) {
                         Paragraph pSampleH = new Paragraph(c.getName(), fSignLabel);
                         pSampleH.setAlignment(Element.ALIGN_CENTER);

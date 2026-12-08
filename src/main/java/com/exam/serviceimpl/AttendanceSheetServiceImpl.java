@@ -24,8 +24,6 @@ public class AttendanceSheetServiceImpl implements AttendanceSheetService {
         }
 
         AttendanceSheetGenerator generator = new AttendanceSheetGenerator();
-        generator.generateAttendanceSheet(candidates, examCenter, roomNumber);
-
-        return "D:\\ExamDate\\AttendanceSheet.pdf";
+        return generator.generateAttendanceSheet(candidates, examCenter, roomNumber);
     }
 }

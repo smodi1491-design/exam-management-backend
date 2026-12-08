@@ -39,7 +39,9 @@ public class SecurityConfig {
 
             .authorizeHttpRequests(auth -> auth
                 .requestMatchers(
+                        "/",
                 		"/api/auth/**",
+                        "/api/payments/**",
                         "/api/candidate-portal/**", // <-- Add this line
                         "/api/admitcard/**",
                         "/admitcard/**",
@@ -58,6 +60,7 @@ public class SecurityConfig {
                 ).permitAll()
 
                 .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
+                .requestMatchers("/api/admin/**").hasRole("ADMIN")
                 .anyRequest().authenticated())
 
             .addFilterBefore(

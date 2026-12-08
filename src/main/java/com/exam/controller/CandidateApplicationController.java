@@ -2,7 +2,9 @@ package com.exam.controller;
 
 import java.io.File;
 import java.io.FileOutputStream;
+import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 
 import org.springframework.http.ResponseEntity;
@@ -10,7 +12,10 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
 import com.exam.entity.Candidate;
+import com.exam.entity.ExamNotification;
 import com.exam.repository.CandidateRepository;
+import com.exam.repository.ExamNotificationRepository;
+import com.exam.util.StoragePathUtil;
 
 @RestController
 @RequestMapping("/api/candidate-portal")
@@ -18,12 +23,13 @@ import com.exam.repository.CandidateRepository;
 public class CandidateApplicationController {
 
     private final CandidateRepository candidateRepository;
+    private final ExamNotificationRepository notificationRepository;
 
-    private static final String PHOTO_UPLOAD_DIR = "D:\\ExamDate\\photo\\";
-    private static final String SIGN_UPLOAD_DIR = "D:\\ExamDate\\signature\\";
-
-    public CandidateApplicationController(CandidateRepository candidateRepository) {
+    public CandidateApplicationController(
+            CandidateRepository candidateRepository,
+            ExamNotificationRepository notificationRepository) {
         this.candidateRepository = candidateRepository;
+        this.notificationRepository = notificationRepository;
     }
 
     @PostMapping("/apply")
@@ -41,37 +47,13 @@ public class CandidateApplicationController {
             @RequestParam("district") String district,
             @RequestParam("state") String state,
             @RequestParam(value = "photo", required = false) MultipartFile photo,
-            @RequestParam(value = "signature", required = false) MultipartFile signature
+            @RequestParam(value = "signature", required = false) MultipartFile signature,
+            @RequestParam(value = "certificate", required = false) MultipartFile certificate
     ) {
         try {
             // Generate Application & temporary ID
             String appNo = "APP" + (System.currentTimeMillis() % 1000000);
             String candidateId = "CAND" + UUID.randomUUID().toString().substring(0, 8).toUpperCase();
-
-            // Prepare save directories
-            new File(PHOTO_UPLOAD_DIR).mkdirs();
-            new File(SIGN_UPLOAD_DIR).mkdirs();
-
-            String photoPath = "";
-            String signPath = "";
-
-            if (photo != null && !photo.isEmpty()) {
-                String photoFilename = appNo + "_photo.jpg";
-                File destPhoto = new File(PHOTO_UPLOAD_DIR + photoFilename);
-                try (FileOutputStream fos = new FileOutputStream(destPhoto)) {
-                    fos.write(photo.getBytes());
-                }
-                photoPath = destPhoto.getAbsolutePath();
-            }
-
-            if (signature != null && !signature.isEmpty()) {
-                String signFilename = appNo + "_sig.png";
-                File destSign = new File(SIGN_UPLOAD_DIR + signFilename);
-                try (FileOutputStream fos = new FileOutputStream(destSign)) {
-                    fos.write(signature.getBytes());
-                }
-                signPath = destSign.getAbsolutePath();
-            }
 
             Candidate candidate = new Candidate();
             candidate.setCandidateId(candidateId);
@@ -88,24 +70,87 @@ public class CandidateApplicationController {
             candidate.setCandidateAddress(address);
             candidate.setDistrict(district);
             candidate.setState(state);
-            candidate.setPhotoPath(photoPath);
-            candidate.setSignaturePath(signPath);
 
-            // Default status pending admin roll number allocation
+            if (photo != null && !photo.isEmpty()) {
+                byte[] bytes = photo.getBytes();
+                candidate.setPhotoData(bytes);
+                candidate.setPhotoContentType(photo.getContentType() != null ? photo.getContentType() : "image/jpeg");
+                candidate.setPhotoPath(saveToDisk(StoragePathUtil.getPhotoDir(), appNo + "_photo.jpg", bytes));
+            }
+
+            if (signature != null && !signature.isEmpty()) {
+                byte[] bytes = signature.getBytes();
+                candidate.setSignatureData(bytes);
+                candidate.setSignatureContentType(signature.getContentType() != null ? signature.getContentType() : "image/png");
+                candidate.setSignaturePath(saveToDisk(StoragePathUtil.getSignatureDir(), appNo + "_sig.png", bytes));
+            }
+
+            if (certificate != null && !certificate.isEmpty()) {
+                byte[] bytes = certificate.getBytes();
+                candidate.setCertificateData(bytes);
+                candidate.setCertificateContentType(certificate.getContentType() != null ? certificate.getContentType() : "application/pdf");
+                candidate.setCertificatePath(saveToDisk(StoragePathUtil.getCertificateDir(), appNo + "_cert.pdf", bytes));
+            }
+
+            // Default status pending admin verification and roll number allocation
+            candidate.setCourse(postName != null && !postName.isBlank() ? postName : "General Duty");
+            candidate.setExamName("BSF Recruitment Examination 2026");
+            candidate.setExamDate("TBA");
+            candidate.setExamCenter("Pending Allocation");
             candidate.setRollNumber("PENDING");
             candidate.setHallTicketNo("PENDING");
+            candidate.setApplicationStatus("PENDING");
+            candidate.setPaymentStatus("UNPAID");
 
             candidateRepository.save(candidate);
 
             return ResponseEntity.ok(Map.of(
                     "success", true,
                     "applicationNumber", appNo,
+                    "candidateId", candidateId,
                     "message", "Application submitted successfully! Awaiting Admin verification and Roll Number allocation."
             ));
 
         } catch (Exception e) {
             e.printStackTrace();
             return ResponseEntity.internalServerError().body(Map.of("message", "Application submission failed: " + e.getMessage()));
+        }
+    }
+
+    /**
+     * Lists active recruitment notifications for the Candidate Home page.
+     */
+    @GetMapping("/notifications")
+    public ResponseEntity<List<ExamNotification>> getActiveNotifications() {
+        return ResponseEntity.ok(notificationRepository.findByActiveTrueOrderByCreatedAtDesc());
+    }
+
+    /**
+     * Looks up application status by Application Number, Roll Number, Hall Ticket, or Email.
+     */
+    @GetMapping("/status/{identifier}")
+    public ResponseEntity<?> getApplicationStatus(@PathVariable String identifier) {
+        String clean = identifier.trim();
+        Optional<Candidate> opt = candidateRepository.findByApplicationNumber(clean);
+        if (opt.isEmpty()) opt = candidateRepository.findByHallTicketOrRollNumber(clean);
+        if (opt.isEmpty()) opt = candidateRepository.findByEmail(clean.toLowerCase());
+        if (opt.isEmpty()) opt = candidateRepository.findById(clean);
+
+        if (opt.isEmpty()) {
+            return ResponseEntity.notFound().build();
+        }
+        return ResponseEntity.ok(opt.get());
+    }
+
+    private String saveToDisk(String dir, String filename, byte[] bytes) {
+        try {
+            File dest = new File(dir, filename);
+            try (FileOutputStream fos = new FileOutputStream(dest)) {
+                fos.write(bytes);
+            }
+            return dest.getAbsolutePath();
+        } catch (Exception ignored) {
+            return "";
         }
     }
 }

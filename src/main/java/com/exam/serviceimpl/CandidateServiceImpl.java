@@ -82,6 +82,11 @@ public class CandidateServiceImpl implements CandidateService {
         existingCandidate.setCenterCode(candidate.getCenterCode());
         existingCandidate.setDistrict(candidate.getDistrict());
         existingCandidate.setState(candidate.getState());
+        existingCandidate.setApplicationStatus(candidate.getApplicationStatus());
+        existingCandidate.setPaymentStatus(candidate.getPaymentStatus());
+        existingCandidate.setRoomNumber(candidate.getRoomNumber());
+        existingCandidate.setCertificatePath(candidate.getCertificatePath());
+        existingCandidate.setRemarks(candidate.getRemarks());
 
         return candidateRepository.save(existingCandidate);
     }

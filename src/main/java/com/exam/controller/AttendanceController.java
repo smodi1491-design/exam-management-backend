@@ -23,6 +23,7 @@ import com.exam.entity.Candidate;
 import com.exam.pdf.AttendanceSheetGenerator;
 import com.exam.repository.CandidateRepository;
 import com.exam.service.CandidateService;
+import com.exam.util.HallTicketGenerator;
 
 @RestController
 @RequestMapping("/api/attendance")
@@ -69,7 +70,7 @@ public class AttendanceController {
         Set<String> processedPages = new HashSet<>();
 
         if (rollNumbers != null && !rollNumbers.trim().isEmpty()) {
-            String[] rolls = rollNumbers.split(",");
+            String[] rolls = rollNumbers.split("[,;\\r\\n]+");
 
             for (String r : rolls) {
                 String target = r.trim();
@@ -121,7 +122,9 @@ public class AttendanceController {
         finalCandidatesList.sort(NUMERIC_ROLL_COMPARATOR);
 
         AttendanceSheetGenerator generator = new AttendanceSheetGenerator();
-        String path = generator.generateAttendanceSheet(finalCandidatesList, finalCandidatesList.get(0).getExamCenter(), "Room-101");
+        Candidate first = finalCandidatesList.get(0);
+        String room = HallTicketGenerator.resolveRoomNumber(first.getRoomNumber(), first.getRollNumber());
+        String path = generator.generateAttendanceSheet(finalCandidatesList, first.getExamCenter(), room);
 
         File file = new File(path);
         return ResponseEntity.ok()

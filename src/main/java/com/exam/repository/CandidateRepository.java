@@ -29,4 +29,12 @@ public interface CandidateRepository
     List<Candidate> findByCourse(String course);
     Page<Candidate> findByCourse(String course, Pageable pageable);
     List<Candidate> findByExamCenter(String examCenter);
+
+    List<Candidate> findByApplicationStatus(String applicationStatus);
+    List<Candidate> findByPaymentStatus(String paymentStatus);
+    List<Candidate> findByDistrictIgnoreCase(String district);
+    long countByApplicationStatus(String applicationStatus);
+
+    @Query("SELECT DISTINCT c.district FROM Candidate c WHERE c.district IS NOT NULL AND c.district <> ''")
+    List<String> findDistinctDistricts();
 }

@@ -11,6 +11,7 @@ import org.springframework.stereotype.Service;
 import com.exam.entity.Candidate;
 import com.exam.pdf.AdmitCardGenerator;
 import com.exam.repository.CandidateRepository;
+import com.exam.util.StoragePathUtil;
 
 @Service
 public class BundleService {
@@ -39,10 +40,10 @@ public class BundleService {
         AdmitCardGenerator admitCardGen = new AdmitCardGenerator();
         String admitCardPath = admitCardGen.generateAdmitCard(c);
 
-        // 2. Locate generated PDFs from your disk directories
+        // 2. Locate generated PDFs from portable storage directories
         File admitCardFile = new File(admitCardPath);
-        File stickerFile = new File("D:\\ExamDate\\pdf\\strickers_Sheet\\" + roll + "_Sticker.pdf");
-        File attendanceFile = new File("D:\\ExamDate\\pdf\\Attendance_Sheet\\" + roll + "_Attendance.pdf");
+        File stickerFile = new File(StoragePathUtil.getStickerPdfDir(), roll + "_Sticker.pdf");
+        File attendanceFile = new File(StoragePathUtil.getAttendancePdfDir(), roll + "_Attendance.pdf");
 
         // 3. Compress into ZIP archive in-memory
         ByteArrayOutputStream baos = new ByteArrayOutputStream();

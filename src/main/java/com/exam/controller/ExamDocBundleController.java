@@ -22,6 +22,7 @@ import com.exam.pdf.AdmitCardGenerator;
 import com.exam.pdf.AttendanceSheetGenerator;
 import com.exam.pdf.StickerSheetGenerator;
 import com.exam.repository.CandidateRepository;
+import com.exam.util.HallTicketGenerator;
 
 @RestController
 @RequestMapping("/api/bundle")
@@ -39,7 +40,7 @@ public class ExamDocBundleController {
         try {
             List<Candidate> candidates = new ArrayList<>();
             if (rollNumbers != null && !rollNumbers.trim().isEmpty()) {
-                for (String r : rollNumbers.split(",")) {
+                for (String r : rollNumbers.split("[,;\\r\\n]+")) {
                     String clean = r.trim();
                     if (!clean.isEmpty()) {
                         candidateRepository.findByHallTicketOrRollNumber(clean).ifPresent(candidates::add);
@@ -54,14 +55,17 @@ public class ExamDocBundleController {
             ByteArrayOutputStream baos = new ByteArrayOutputStream();
             ZipOutputStream zos = new ZipOutputStream(baos);
 
-            // 1. Attendance Sheet -> \Attendance_Sheet\
+            Candidate first = candidates.get(0);
+            String room = HallTicketGenerator.resolveRoomNumber(first.getRoomNumber(), first.getRollNumber());
+
+            // 1. Attendance Sheet
             AttendanceSheetGenerator attGen = new AttendanceSheetGenerator();
-            String attPath = attGen.generateAttendanceSheet(candidates, candidates.get(0).getExamCenter(), "Room-101");
+            String attPath = attGen.generateAttendanceSheet(candidates, first.getExamCenter(), room);
             addFileToZip(zos, "Attendance_Sheet.pdf", attPath);
 
-            // 2. Bench Stickers -> \strickers_Sheet\
+            // 2. Bench Stickers
             StickerSheetGenerator stickGen = new StickerSheetGenerator();
-            String stickPath = stickGen.generateStickerSheet(candidates, candidates.get(0).getExamCenter(), "Room-101");
+            String stickPath = stickGen.generateStickerSheet(candidates, first.getExamCenter(), room);
             addFileToZip(zos, "Bench_Stickers.pdf", stickPath);
 
             // 3. Admit Cards -> \Admit_Cards\

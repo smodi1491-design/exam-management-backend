@@ -1,30 +1,31 @@
 package com.exam.pdf;
 
+import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileOutputStream;
+import java.io.InputStream;
+import java.util.List;
 
 import com.exam.entity.Candidate;
+import com.exam.util.HallTicketGenerator;
+import com.exam.util.QrCodeUtil;
+import com.exam.util.StoragePathUtil;
 import com.lowagie.text.*;
 import com.lowagie.text.pdf.*;
 
 public class AdmitCardGenerator {
 
-    private static final String OUTPUT_DIR = "D:\\ExamDate\\pdf\\Admit_Cards";
-    private static final String LOGO_DIR = "D:\\ExamDate\\logo\\";
-
     public String generateAdmitCard(Candidate candidate) {
         if (candidate == null) return null;
 
-        File dir = new File(OUTPUT_DIR);
-        if (!dir.exists()) {
-            dir.mkdirs();
-        }
+        String outputDir = StoragePathUtil.getAdmitCardPdfDir();
+        String logoDir = StoragePathUtil.getLogoDir();
 
         String roll = (candidate.getRollNumber() != null && !candidate.getRollNumber().trim().isEmpty())
                 ? candidate.getRollNumber().trim()
                 : (candidate.getHallTicketNo() != null ? candidate.getHallTicketNo().trim() : candidate.getCandidateId());
 
-        String filePath = OUTPUT_DIR + File.separator + roll + "_AdmitCard.pdf";
+        String filePath = outputDir + File.separator + roll + "_AdmitCard.pdf";
 
         try {
             Document document = new Document(PageSize.A4, 25, 25, 20, 20);
@@ -63,9 +64,8 @@ public class AdmitCardGenerator {
             leftLogoCell.setHorizontalAlignment(Element.ALIGN_CENTER);
             leftLogoCell.setVerticalAlignment(Element.ALIGN_MIDDLE);
             try {
-                File emblemFile = findFile(LOGO_DIR, "india");
-                if (emblemFile != null && emblemFile.exists()) {
-                    Image emblem = Image.getInstance(emblemFile.getAbsolutePath());
+                Image emblem = loadLogoImage(logoDir, "india");
+                if (emblem != null) {
                     emblem.scaleToFit(50, 55);
                     emblem.setAlignment(Image.ALIGN_CENTER);
                     leftLogoCell.addElement(emblem);
@@ -102,9 +102,8 @@ public class AdmitCardGenerator {
             rightLogoCell.setHorizontalAlignment(Element.ALIGN_CENTER);
             rightLogoCell.setVerticalAlignment(Element.ALIGN_MIDDLE);
             try {
-                File bsfLogoFile = findFile(LOGO_DIR, "bsf_logo");
-                if (bsfLogoFile != null && bsfLogoFile.exists()) {
-                    Image bsfLogo = Image.getInstance(bsfLogoFile.getAbsolutePath());
+                Image bsfLogo = loadLogoImage(logoDir, "bsf_logo");
+                if (bsfLogo != null) {
                     bsfLogo.scaleToFit(50, 55);
                     bsfLogo.setAlignment(Image.ALIGN_CENTER);
                     rightLogoCell.addElement(bsfLogo);
@@ -133,11 +132,15 @@ public class AdmitCardGenerator {
             photoSignCell.setHorizontalAlignment(Element.ALIGN_CENTER);
             photoSignCell.setVerticalAlignment(Element.ALIGN_MIDDLE);
 
-            // Load Photo
+            // Load Photo (DB bytes first, then disk fallback)
             try {
-                File photoFile = resolveImage(candidate.getPhotoPath(), "D:\\ExamDate\\Output\\Extracted\\ExamDate\\female_photos", "D:\\ExamDate\\photo");
-                if (photoFile != null && photoFile.exists()) {
-                    Image photo = Image.getInstance(photoFile.getAbsolutePath());
+                Image photo = StoragePathUtil.loadImageForPdf(
+                        candidate.getPhotoData(),
+                        candidate.getPhotoPath(),
+                        StoragePathUtil.getPhotoDir(),
+                        "D:\\ExamDate\\Output\\Extracted\\ExamDate\\female_photos",
+                        "D:\\ExamDate\\photo");
+                if (photo != null) {
                     photo.scaleToFit(80, 95);
                     photo.setAlignment(Image.ALIGN_CENTER);
                     photoSignCell.addElement(photo);
@@ -150,11 +153,15 @@ public class AdmitCardGenerator {
                 photoSignCell.addElement(new Paragraph("PHOTO", thFont));
             }
 
-            // Load Signature
+            // Load Signature (DB bytes first, then disk fallback)
             try {
-                File signFile = resolveImage(candidate.getSignaturePath(), "D:\\ExamDate\\Output\\GeneratedSignatures", "D:\\ExamDate\\signature");
-                if (signFile != null && signFile.exists()) {
-                    Image sign = Image.getInstance(signFile.getAbsolutePath());
+                Image sign = StoragePathUtil.loadImageForPdf(
+                        candidate.getSignatureData(),
+                        candidate.getSignaturePath(),
+                        StoragePathUtil.getSignatureDir(),
+                        "D:\\ExamDate\\Output\\GeneratedSignatures",
+                        "D:\\ExamDate\\signature");
+                if (sign != null) {
                     sign.scaleToFit(80, 24);
                     sign.setAlignment(Image.ALIGN_CENTER);
                     photoSignCell.addElement(sign);
@@ -218,8 +225,10 @@ public class AdmitCardGenerator {
             addCell(detailsTable, "Exam Time:", thFont, true);
             addCell(detailsTable, candidate.getExamTime() != null ? candidate.getExamTime() : "09:30 AM - 12:30 PM", tdFont, false, 2);
 
-            addCell(detailsTable, "Exam Shift:", thFont, true);
-            addCell(detailsTable, candidate.getExamShift() != null ? candidate.getExamShift() : "Shift 2", tdFont, false, 4);
+            addCell(detailsTable, "Exam Shift / Room:", thFont, true);
+            String shiftVal = candidate.getExamShift() != null ? candidate.getExamShift() : "Shift 2";
+            String roomVal = HallTicketGenerator.resolveRoomNumber(candidate.getRoomNumber(), roll);
+            addCell(detailsTable, shiftVal + " (" + roomVal + ")", tdFont, false, 4);
 
             // Section: Test Center Venue
             addSectionHeader(detailsTable, "TEST CENTER VENUE DETAILS", secFont);
@@ -266,14 +275,22 @@ public class AdmitCardGenerator {
             qrCell.setBorder(Rectangle.NO_BORDER);
             qrCell.setHorizontalAlignment(Element.ALIGN_CENTER);
 
-            PdfPTable qrBox = new PdfPTable(1);
-            qrBox.setWidthPercentage(40);
-            PdfPCell innerBox = new PdfPCell(new Phrase("QR CODE", FontFactory.getFont(FontFactory.HELVETICA_BOLD, 7)));
-            innerBox.setFixedHeight(40f);
-            innerBox.setHorizontalAlignment(Element.ALIGN_CENTER);
-            innerBox.setVerticalAlignment(Element.ALIGN_MIDDLE);
-            qrBox.addCell(innerBox);
-            qrCell.addElement(qrBox);
+            String qrPayload = QrCodeUtil.buildCandidatePayload(candidate, "Assigned Center", roomVal);
+            Image qrImg = QrCodeUtil.generateQrImage(qrPayload, 70);
+            if (qrImg != null) {
+                qrImg.scaleAbsolute(48f, 48f);
+                qrImg.setAlignment(Image.ALIGN_CENTER);
+                qrCell.addElement(qrImg);
+            } else {
+                PdfPTable qrBox = new PdfPTable(1);
+                qrBox.setWidthPercentage(40);
+                PdfPCell innerBox = new PdfPCell(new Phrase("QR CODE", FontFactory.getFont(FontFactory.HELVETICA_BOLD, 7)));
+                innerBox.setFixedHeight(40f);
+                innerBox.setHorizontalAlignment(Element.ALIGN_CENTER);
+                innerBox.setVerticalAlignment(Element.ALIGN_MIDDLE);
+                qrBox.addCell(innerBox);
+                qrCell.addElement(qrBox);
+            }
 
             Paragraph qrLabel = new Paragraph("VERIFY QR", FontFactory.getFont(FontFactory.HELVETICA_BOLD, 7));
             qrLabel.setAlignment(Element.ALIGN_CENTER);
@@ -348,16 +365,64 @@ public class AdmitCardGenerator {
         return null;
     }
 
-    private File resolveImage(String dbPath, String primaryDir, String secondaryDir) {
-        if (dbPath != null && !dbPath.trim().isEmpty()) {
-            File f = new File(dbPath.trim().replace("/", File.separator).replace("\\", File.separator));
-            if (f.exists()) return f;
+    /**
+     * Generates and merges Admit Card PDFs for multiple candidates into a single PDF file.
+     */
+    public String generateBulkAdmitCards(List<Candidate> candidates) {
+        if (candidates == null || candidates.isEmpty()) {
+            return null;
+        }
+        String outputDir = StoragePathUtil.getAdmitCardPdfDir();
+        String mergedPath = outputDir + File.separator + "Bulk_AdmitCards.pdf";
 
-            File f1 = new File(primaryDir, f.getName());
-            if (f1.exists()) return f1;
+        try {
+            Document mergedDoc = new Document();
+            PdfCopy copy = new PdfCopy(mergedDoc, new FileOutputStream(mergedPath));
+            mergedDoc.open();
 
-            File f2 = new File(secondaryDir, f.getName());
-            if (f2.exists()) return f2;
+            for (Candidate c : candidates) {
+                String singlePath = generateAdmitCard(c);
+                if (singlePath == null) continue;
+                PdfReader reader = new PdfReader(singlePath);
+                int pages = reader.getNumberOfPages();
+                for (int page = 1; page <= pages; page++) {
+                    copy.addPage(copy.getImportedPage(reader, page));
+                }
+                reader.close();
+            }
+
+            mergedDoc.close();
+            return mergedPath;
+        } catch (Exception e) {
+            throw new RuntimeException("Bulk Admit Card merge failed: " + e.getMessage(), e);
+        }
+    }
+
+    private Image loadLogoImage(String logoDir, String baseName) {
+        File diskFile = findFile(logoDir, baseName);
+        if (diskFile != null && diskFile.exists()) {
+            try {
+                return Image.getInstance(diskFile.getAbsolutePath());
+            } catch (Exception ignored) {
+            }
+        }
+        String[] classPaths = {
+                "/static/images/" + baseName + ".jpg",
+                "/static/images/" + baseName + ".png"
+        };
+        for (String cp : classPaths) {
+            try (InputStream is = AdmitCardGenerator.class.getResourceAsStream(cp)) {
+                if (is != null) {
+                    ByteArrayOutputStream buf = new ByteArrayOutputStream();
+                    byte[] tmp = new byte[4096];
+                    int len;
+                    while ((len = is.read(tmp)) != -1) {
+                        buf.write(tmp, 0, len);
+                    }
+                    return Image.getInstance(buf.toByteArray());
+                }
+            } catch (Exception ignored) {
+            }
         }
         return null;
     }

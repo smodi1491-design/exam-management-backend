@@ -1,8 +1,15 @@
 package com.exam.entity;
 
+import java.time.LocalDateTime;
+
+import com.exam.util.HallTicketGenerator;
+import com.fasterxml.jackson.annotation.JsonIgnore;
+
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
+import jakarta.persistence.Lob;
+import jakarta.persistence.PrePersist;
 import jakarta.persistence.Table;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
@@ -85,6 +92,63 @@ public class Candidate {
     private String district;
 
     private String state;
+
+    // WORKFLOW & ALLOCATION FIELDS
+    @Column(length = 30)
+    private String applicationStatus = "PENDING";
+
+    @Column(length = 30)
+    private String paymentStatus = "UNPAID";
+
+    @Column(length = 40)
+    private String roomNumber;
+
+    private String certificatePath;
+
+    @JsonIgnore
+    @Lob
+    @Column(columnDefinition = "LONGBLOB")
+    private byte[] photoData;
+
+    @Column(length = 100)
+    private String photoContentType;
+
+    @JsonIgnore
+    @Lob
+    @Column(columnDefinition = "LONGBLOB")
+    private byte[] signatureData;
+
+    @Column(length = 100)
+    private String signatureContentType;
+
+    @JsonIgnore
+    @Lob
+    @Column(columnDefinition = "LONGBLOB")
+    private byte[] certificateData;
+
+    @Column(length = 100)
+    private String certificateContentType;
+
+    @Column(length = 500)
+    private String remarks;
+
+    private LocalDateTime createdAt = LocalDateTime.now();
+
+    @PrePersist
+    protected void onCreate() {
+        if (this.applicationStatus == null || this.applicationStatus.isBlank()) {
+            this.applicationStatus = "PENDING";
+        }
+        if (this.paymentStatus == null || this.paymentStatus.isBlank()) {
+            this.paymentStatus = "UNPAID";
+        }
+        if (this.roomNumber == null || this.roomNumber.isBlank()) {
+            this.roomNumber = HallTicketGenerator.randomRoomNumber();
+        }
+        if (this.createdAt == null) {
+            this.createdAt = LocalDateTime.now();
+        }
+    }
 
     public Candidate() {
     }
@@ -328,5 +392,101 @@ public class Candidate {
 
     public void setState(String state) {
         this.state = state;
+    }
+
+    public String getApplicationStatus() {
+        return applicationStatus;
+    }
+
+    public void setApplicationStatus(String applicationStatus) {
+        this.applicationStatus = applicationStatus;
+    }
+
+    public String getPaymentStatus() {
+        return paymentStatus;
+    }
+
+    public void setPaymentStatus(String paymentStatus) {
+        this.paymentStatus = paymentStatus;
+    }
+
+    public String getRoomNumber() {
+        return roomNumber;
+    }
+
+    public void setRoomNumber(String roomNumber) {
+        this.roomNumber = roomNumber;
+    }
+
+    public String getCertificatePath() {
+        return certificatePath;
+    }
+
+    public void setCertificatePath(String certificatePath) {
+        this.certificatePath = certificatePath;
+    }
+
+    public byte[] getPhotoData() {
+        return photoData;
+    }
+
+    public void setPhotoData(byte[] photoData) {
+        this.photoData = photoData;
+    }
+
+    public String getPhotoContentType() {
+        return photoContentType;
+    }
+
+    public void setPhotoContentType(String photoContentType) {
+        this.photoContentType = photoContentType;
+    }
+
+    public byte[] getSignatureData() {
+        return signatureData;
+    }
+
+    public void setSignatureData(byte[] signatureData) {
+        this.signatureData = signatureData;
+    }
+
+    public String getSignatureContentType() {
+        return signatureContentType;
+    }
+
+    public void setSignatureContentType(String signatureContentType) {
+        this.signatureContentType = signatureContentType;
+    }
+
+    public byte[] getCertificateData() {
+        return certificateData;
+    }
+
+    public void setCertificateData(byte[] certificateData) {
+        this.certificateData = certificateData;
+    }
+
+    public String getCertificateContentType() {
+        return certificateContentType;
+    }
+
+    public void setCertificateContentType(String certificateContentType) {
+        this.certificateContentType = certificateContentType;
+    }
+
+    public String getRemarks() {
+        return remarks;
+    }
+
+    public void setRemarks(String remarks) {
+        this.remarks = remarks;
+    }
+
+    public LocalDateTime getCreatedAt() {
+        return createdAt;
+    }
+
+    public void setCreatedAt(LocalDateTime createdAt) {
+        this.createdAt = createdAt;
     }
 }

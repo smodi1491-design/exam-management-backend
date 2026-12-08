@@ -157,14 +157,14 @@ public class AuthController {
 
     private String validatePasswordStrength(String password) {
         if (password == null || password.length() < 6) {
-            return "Password must be at least 6 characters long and include uppercase, lowercase, number, and special character (e.g., Smodi@2000).";
+            return "Password must be at least 6 characters long and include uppercase, lowercase, number, and special character.";
         }
         boolean hasUpper = password.chars().anyMatch(Character::isUpperCase);
         boolean hasLower = password.chars().anyMatch(Character::isLowerCase);
         boolean hasDigit = password.chars().anyMatch(Character::isDigit);
         boolean hasSpecial = password.chars().anyMatch(ch -> !Character.isLetterOrDigit(ch));
         if (!hasUpper || !hasLower || !hasDigit || !hasSpecial) {
-            return "Password must contain at least 1 uppercase letter, 1 lowercase letter, 1 number, and 1 special character (e.g., Smodi@2000).";
+            return "Password must contain at least 1 uppercase letter, 1 lowercase letter, 1 number, and 1 special character.";
         }
         return null;
     }

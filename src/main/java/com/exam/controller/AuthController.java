@@ -51,6 +51,11 @@ public class AuthController {
             return ResponseEntity.badRequest().body(Map.of("message", "All required fields must be filled"));
         }
 
+        String passwordError = validatePasswordStrength(password);
+        if (passwordError != null) {
+            return ResponseEntity.badRequest().body(Map.of("success", false, "message", passwordError));
+        }
+
         if (userRepository.existsByEmail(email.trim().toLowerCase())) {
             return ResponseEntity.badRequest().body(Map.of("message", "Email is already registered"));
         }
@@ -126,8 +131,9 @@ public class AuthController {
             return ResponseEntity.badRequest().body(Map.of("message", "Email, mobile number, and new password are required"));
         }
 
-        if (newPassword.trim().length() < 6) {
-            return ResponseEntity.badRequest().body(Map.of("message", "New password must be at least 6 characters"));
+        String passwordError = validatePasswordStrength(newPassword);
+        if (passwordError != null) {
+            return ResponseEntity.badRequest().body(Map.of("success", false, "message", passwordError));
         }
 
         Optional<User> userOpt = userRepository.findByEmail(email.trim().toLowerCase());
@@ -147,5 +153,19 @@ public class AuthController {
         return ResponseEntity.ok(Map.of(
                 "success", true,
                 "message", "Password reset successful! You can now sign in with your new password."));
+    }
+
+    private String validatePasswordStrength(String password) {
+        if (password == null || password.length() < 6) {
+            return "Password must be at least 6 characters long and include uppercase, lowercase, number, and special character (e.g., Smodi@2000).";
+        }
+        boolean hasUpper = password.chars().anyMatch(Character::isUpperCase);
+        boolean hasLower = password.chars().anyMatch(Character::isLowerCase);
+        boolean hasDigit = password.chars().anyMatch(Character::isDigit);
+        boolean hasSpecial = password.chars().anyMatch(ch -> !Character.isLetterOrDigit(ch));
+        if (!hasUpper || !hasLower || !hasDigit || !hasSpecial) {
+            return "Password must contain at least 1 uppercase letter, 1 lowercase letter, 1 number, and 1 special character (e.g., Smodi@2000).";
+        }
+        return null;
     }
 }

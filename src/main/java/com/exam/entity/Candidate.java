@@ -129,6 +129,26 @@ public class Candidate {
     @Column(length = 100)
     private String certificateContentType;
 
+    private String aadhaarCardPath;
+
+    @JsonIgnore
+    @Lob
+    @Column(columnDefinition = "LONGBLOB")
+    private byte[] aadhaarCardData;
+
+    @Column(length = 100)
+    private String aadhaarCardContentType;
+
+    private String thumbPhotoPath;
+
+    @JsonIgnore
+    @Lob
+    @Column(columnDefinition = "LONGBLOB")
+    private byte[] thumbPhotoData;
+
+    @Column(length = 100)
+    private String thumbPhotoContentType;
+
     @Column(length = 500)
     private String remarks;
 
@@ -472,6 +492,54 @@ public class Candidate {
 
     public void setCertificateContentType(String certificateContentType) {
         this.certificateContentType = certificateContentType;
+    }
+
+    public String getAadhaarCardPath() {
+        return aadhaarCardPath;
+    }
+
+    public void setAadhaarCardPath(String aadhaarCardPath) {
+        this.aadhaarCardPath = aadhaarCardPath;
+    }
+
+    public byte[] getAadhaarCardData() {
+        return aadhaarCardData;
+    }
+
+    public void setAadhaarCardData(byte[] aadhaarCardData) {
+        this.aadhaarCardData = aadhaarCardData;
+    }
+
+    public String getAadhaarCardContentType() {
+        return aadhaarCardContentType;
+    }
+
+    public void setAadhaarCardContentType(String aadhaarCardContentType) {
+        this.aadhaarCardContentType = aadhaarCardContentType;
+    }
+
+    public String getThumbPhotoPath() {
+        return thumbPhotoPath;
+    }
+
+    public void setThumbPhotoPath(String thumbPhotoPath) {
+        this.thumbPhotoPath = thumbPhotoPath;
+    }
+
+    public byte[] getThumbPhotoData() {
+        return thumbPhotoData;
+    }
+
+    public void setThumbPhotoData(byte[] thumbPhotoData) {
+        this.thumbPhotoData = thumbPhotoData;
+    }
+
+    public String getThumbPhotoContentType() {
+        return thumbPhotoContentType;
+    }
+
+    public void setThumbPhotoContentType(String thumbPhotoContentType) {
+        this.thumbPhotoContentType = thumbPhotoContentType;
     }
 
     public String getRemarks() {

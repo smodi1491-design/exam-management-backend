@@ -171,6 +171,34 @@ public class AdmitCardController {
                 StoragePathUtil.getCertificateDir());
     }
 
+    @GetMapping("/aadhaar/{roll}")
+    public ResponseEntity<InputStreamResource> getAadhaarCard(@PathVariable String roll) {
+        Candidate c = findCandidate(roll.trim());
+        if (c == null) {
+            return ResponseEntity.notFound().build();
+        }
+        return serveMedia(
+                c.getAadhaarCardData(),
+                c.getAadhaarCardContentType(),
+                c.getAadhaarCardPath(),
+                MediaType.APPLICATION_PDF,
+                StoragePathUtil.getAadhaarCardDir());
+    }
+
+    @GetMapping("/thumb/{roll}")
+    public ResponseEntity<InputStreamResource> getThumbPhoto(@PathVariable String roll) {
+        Candidate c = findCandidate(roll.trim());
+        if (c == null) {
+            return ResponseEntity.notFound().build();
+        }
+        return serveMedia(
+                c.getThumbPhotoData(),
+                c.getThumbPhotoContentType(),
+                c.getThumbPhotoPath(),
+                MediaType.IMAGE_JPEG,
+                StoragePathUtil.getThumbPhotoDir());
+    }
+
     private ResponseEntity<InputStreamResource> serveMedia(
             byte[] dbBytes,
             String dbContentType,

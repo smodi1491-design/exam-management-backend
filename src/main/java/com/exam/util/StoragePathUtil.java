@@ -41,6 +41,14 @@ public final class StoragePathUtil {
         return ensureDir(getBaseDir() + File.separator + "certificates");
     }
 
+    public static String getAadhaarCardDir() {
+        return ensureDir(getBaseDir() + File.separator + "aadhaar");
+    }
+
+    public static String getThumbPhotoDir() {
+        return ensureDir(getBaseDir() + File.separator + "biometric_thumb");
+    }
+
     public static String getAdmitCardPdfDir() {
         return ensureDir(getBaseDir() + File.separator + "pdf" + File.separator + "Admit_Cards");
     }

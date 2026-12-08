@@ -46,9 +46,12 @@ public class CandidateApplicationController {
             @RequestParam("address") String address,
             @RequestParam("district") String district,
             @RequestParam("state") String state,
+            @RequestParam(value = "aadhaarNumber", required = false) String aadhaarNumber,
             @RequestParam(value = "photo", required = false) MultipartFile photo,
             @RequestParam(value = "signature", required = false) MultipartFile signature,
-            @RequestParam(value = "certificate", required = false) MultipartFile certificate
+            @RequestParam(value = "certificate", required = false) MultipartFile certificate,
+            @RequestParam(value = "aadhaarCard", required = false) MultipartFile aadhaarCard,
+            @RequestParam(value = "thumbPhoto", required = false) MultipartFile thumbPhoto
     ) {
         try {
             // Generate Application & temporary ID
@@ -58,39 +61,32 @@ public class CandidateApplicationController {
             Candidate candidate = new Candidate();
             candidate.setCandidateId(candidateId);
             candidate.setApplicationNumber(appNo);
-            candidate.setName(name);
-            candidate.setFatherName(fatherName);
-            candidate.setMotherName(motherName);
+            candidate.setName(name.trim());
+            candidate.setFatherName(fatherName.trim());
+            candidate.setMotherName(motherName.trim());
             candidate.setGender(gender);
             candidate.setDateOfBirth(dob);
             candidate.setCategory(category);
             candidate.setPostName(postName);
-            candidate.setEmail(email);
-            candidate.setMobile(mobile);
-            candidate.setCandidateAddress(address);
-            candidate.setDistrict(district);
-            candidate.setState(state);
-
-            if (photo != null && !photo.isEmpty()) {
-                byte[] bytes = photo.getBytes();
-                candidate.setPhotoData(bytes);
-                candidate.setPhotoContentType(photo.getContentType() != null ? photo.getContentType() : "image/jpeg");
-                candidate.setPhotoPath(saveToDisk(StoragePathUtil.getPhotoDir(), appNo + "_photo.jpg", bytes));
+            candidate.setEmail(email.trim().toLowerCase());
+            candidate.setMobile(mobile.replaceAll("\\D", ""));
+            candidate.setCandidateAddress(address.trim());
+            candidate.setDistrict(district.trim());
+            candidate.setState(state.trim());
+            if (aadhaarNumber != null && !aadhaarNumber.isBlank()) {
+                candidate.setAadhaarNumber(aadhaarNumber.trim());
             }
 
-            if (signature != null && !signature.isEmpty()) {
-                byte[] bytes = signature.getBytes();
-                candidate.setSignatureData(bytes);
-                candidate.setSignatureContentType(signature.getContentType() != null ? signature.getContentType() : "image/png");
-                candidate.setSignaturePath(saveToDisk(StoragePathUtil.getSignatureDir(), appNo + "_sig.png", bytes));
-            }
-
-            if (certificate != null && !certificate.isEmpty()) {
-                byte[] bytes = certificate.getBytes();
-                candidate.setCertificateData(bytes);
-                candidate.setCertificateContentType(certificate.getContentType() != null ? certificate.getContentType() : "application/pdf");
-                candidate.setCertificatePath(saveToDisk(StoragePathUtil.getCertificateDir(), appNo + "_cert.pdf", bytes));
-            }
+            storeAttachment(photo, "image/jpeg", StoragePathUtil.getPhotoDir(), appNo + "_photo.jpg",
+                    candidate::setPhotoData, candidate::setPhotoContentType, candidate::setPhotoPath);
+            storeAttachment(signature, "image/png", StoragePathUtil.getSignatureDir(), appNo + "_sig.png",
+                    candidate::setSignatureData, candidate::setSignatureContentType, candidate::setSignaturePath);
+            storeAttachment(certificate, "application/pdf", StoragePathUtil.getCertificateDir(), appNo + "_cert.pdf",
+                    candidate::setCertificateData, candidate::setCertificateContentType, candidate::setCertificatePath);
+            storeAttachment(aadhaarCard, "application/pdf", StoragePathUtil.getAadhaarCardDir(), appNo + "_aadhaar.pdf",
+                    candidate::setAadhaarCardData, candidate::setAadhaarCardContentType, candidate::setAadhaarCardPath);
+            storeAttachment(thumbPhoto, "image/jpeg", StoragePathUtil.getThumbPhotoDir(), appNo + "_thumb.jpg",
+                    candidate::setThumbPhotoData, candidate::setThumbPhotoContentType, candidate::setThumbPhotoPath);
 
             // Default status pending admin verification and roll number allocation
             candidate.setCourse(postName != null && !postName.isBlank() ? postName : "General Duty");
@@ -140,6 +136,23 @@ public class CandidateApplicationController {
             return ResponseEntity.notFound().build();
         }
         return ResponseEntity.ok(opt.get());
+    }
+
+    private void storeAttachment(
+            MultipartFile file,
+            String defaultContentType,
+            String diskDir,
+            String filename,
+            java.util.function.Consumer<byte[]> setData,
+            java.util.function.Consumer<String> setContentType,
+            java.util.function.Consumer<String> setPath) throws java.io.IOException {
+        if (file == null || file.isEmpty()) {
+            return;
+        }
+        byte[] bytes = file.getBytes();
+        setData.accept(bytes);
+        setContentType.accept(file.getContentType() != null ? file.getContentType() : defaultContentType);
+        setPath.accept(saveToDisk(diskDir, filename, bytes));
     }
 
     private String saveToDisk(String dir, String filename, byte[] bytes) {

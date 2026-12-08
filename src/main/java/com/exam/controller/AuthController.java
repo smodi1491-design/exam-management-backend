@@ -1,5 +1,7 @@
 package com.exam.controller;
 
+import java.security.SecureRandom;
+import java.time.LocalDateTime;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
@@ -10,8 +12,10 @@ import org.springframework.web.bind.annotation.*;
 
 import com.exam.dto.LoginRequest;
 import com.exam.dto.LoginResponse;
+import com.exam.entity.OtpVerification;
 import com.exam.entity.User;
 import com.exam.jwt.JwtUtil;
+import com.exam.repository.OtpVerificationRepository;
 import com.exam.repository.UserRepository;
 
 @RestController
@@ -19,13 +23,22 @@ import com.exam.repository.UserRepository;
 @CrossOrigin(origins = "*")
 public class AuthController {
 
+    private static final SecureRandom OTP_RANDOM = new SecureRandom();
+    private static final int OTP_EXPIRY_MINUTES = 10;
+
     private final JwtUtil jwtUtil;
     private final UserRepository userRepository;
+    private final OtpVerificationRepository otpRepository;
     private final PasswordEncoder passwordEncoder;
 
-    public AuthController(JwtUtil jwtUtil, UserRepository userRepository, PasswordEncoder passwordEncoder) {
+    public AuthController(
+            JwtUtil jwtUtil,
+            UserRepository userRepository,
+            OtpVerificationRepository otpRepository,
+            PasswordEncoder passwordEncoder) {
         this.jwtUtil = jwtUtil;
         this.userRepository = userRepository;
+        this.otpRepository = otpRepository;
         this.passwordEncoder = passwordEncoder;
     }
 
@@ -39,16 +52,76 @@ public class AuthController {
         return ResponseEntity.badRequest().build();
     }
 
-    // 2. Candidate Registration
+    // 2A. Send Email (Gmail) & Mobile Registration OTPs
+    @PostMapping("/send-otp")
+    public ResponseEntity<?> sendRegistrationOtps(@RequestBody Map<String, String> request) {
+        String cleanEmail = normalizeEmail(request.get("email"));
+        String cleanMobile = normalizeMobile(request.get("mobileNumber"));
+
+        if (cleanEmail.isEmpty() || !cleanEmail.matches("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$")) {
+            return ResponseEntity.badRequest().body(Map.of("success", false, "message", "Please enter a valid Email / Gmail address."));
+        }
+        if (cleanMobile.length() != 10) {
+            return ResponseEntity.badRequest().body(Map.of("success", false, "message", "Please enter a valid 10-digit Mobile Number."));
+        }
+        if (userRepository.existsByEmail(cleanEmail)) {
+            return ResponseEntity.badRequest().body(Map.of("success", false, "message", "Email is already registered"));
+        }
+
+        String emailOtp = createAndSaveOtp(cleanEmail, "EMAIL");
+        String mobileOtp = createAndSaveOtp(cleanMobile, "MOBILE");
+
+        System.out.println("[OTP] Email=" + cleanEmail + " OTP=" + emailOtp + " | Mobile=" + cleanMobile + " OTP=" + mobileOtp);
+
+        Map<String, Object> response = new HashMap<>();
+        response.put("success", true);
+        response.put("deliveryMode", "PORTAL_DEMO");
+        response.put("emailOtp", emailOtp);
+        response.put("mobileOtp", mobileOtp);
+        response.put("expiresInMinutes", OTP_EXPIRY_MINUTES);
+        response.put("message", "OTP generated for Gmail/Email and Mobile confirmation (valid for 10 minutes).");
+        return ResponseEntity.ok(response);
+    }
+
+    // 2B. Verify Email (Gmail) & Mobile Registration OTPs
+    @PostMapping("/verify-otp")
+    public ResponseEntity<?> verifyRegistrationOtps(@RequestBody Map<String, String> request) {
+        String cleanEmail = normalizeEmail(request.get("email"));
+        String cleanMobile = normalizeMobile(request.get("mobileNumber"));
+        String emailOtp = request.get("emailOtp") != null ? request.get("emailOtp").trim() : "";
+        String mobileOtp = request.get("mobileOtp") != null ? request.get("mobileOtp").trim() : "";
+
+        if (cleanEmail.isEmpty() || cleanMobile.length() != 10) {
+            return ResponseEntity.badRequest().body(Map.of("success", false, "message", "Valid Email and 10-digit Mobile Number are required."));
+        }
+
+        String emailError = verifyChannelOtp(cleanEmail, "EMAIL", emailOtp, "Gmail / Email");
+        if (emailError != null) {
+            return ResponseEntity.badRequest().body(Map.of("success", false, "message", emailError));
+        }
+
+        String mobileError = verifyChannelOtp(cleanMobile, "MOBILE", mobileOtp, "Mobile Number");
+        if (mobileError != null) {
+            return ResponseEntity.badRequest().body(Map.of("success", false, "message", mobileError));
+        }
+
+        return ResponseEntity.ok(Map.of(
+                "success", true,
+                "emailVerified", true,
+                "mobileVerified", true,
+                "message", "Gmail/Email OTP and Mobile Number OTP verified successfully!"));
+    }
+
+    // 2C. Candidate Registration (requires verified Email OTP + Mobile OTP)
     @PostMapping("/register")
     public ResponseEntity<?> registerCandidate(@RequestBody Map<String, String> request) {
-        String email = request.get("email");
+        String cleanEmail = normalizeEmail(request.get("email"));
+        String cleanMobile = normalizeMobile(request.get("mobileNumber"));
         String password = request.get("password");
         String fullName = request.get("fullName");
-        String mobile = request.get("mobileNumber");
 
-        if (email == null || password == null || fullName == null) {
-            return ResponseEntity.badRequest().body(Map.of("message", "All required fields must be filled"));
+        if (cleanEmail.isEmpty() || password == null || fullName == null || fullName.isBlank() || cleanMobile.length() != 10) {
+            return ResponseEntity.badRequest().body(Map.of("success", false, "message", "Full Name, valid Email, 10-digit Mobile Number, and Password are required."));
         }
 
         String passwordError = validatePasswordStrength(password);
@@ -56,20 +129,32 @@ public class AuthController {
             return ResponseEntity.badRequest().body(Map.of("success", false, "message", passwordError));
         }
 
-        if (userRepository.existsByEmail(email.trim().toLowerCase())) {
-            return ResponseEntity.badRequest().body(Map.of("message", "Email is already registered"));
+        if (userRepository.existsByEmail(cleanEmail)) {
+            return ResponseEntity.badRequest().body(Map.of("success", false, "message", "Email is already registered"));
+        }
+
+        if (!hasVerifiedOtp(cleanEmail, "EMAIL") || !hasVerifiedOtp(cleanMobile, "MOBILE")) {
+            return ResponseEntity.badRequest().body(Map.of(
+                    "success", false,
+                    "message", "Please verify both Gmail/Email OTP and Mobile Number OTP before completing registration."));
         }
 
         User user = new User();
-        user.setEmail(email.trim().toLowerCase());
+        user.setEmail(cleanEmail);
         user.setPassword(passwordEncoder.encode(password));
         user.setFullName(fullName.trim());
-        user.setMobileNumber(mobile != null ? mobile.trim() : "");
+        user.setMobileNumber(cleanMobile);
+        user.setEmailVerified(true);
+        user.setMobileVerified(true);
         user.setRole("ROLE_CANDIDATE");
 
         userRepository.save(user);
 
-        return ResponseEntity.ok(Map.of("success", true, "message", "Registration successful"));
+        return ResponseEntity.ok(Map.of(
+                "success", true,
+                "emailVerified", true,
+                "mobileVerified", true,
+                "message", "Registration successful! Email and Mobile verified."));
     }
 
     // 3. Candidate / User Login
@@ -167,5 +252,51 @@ public class AuthController {
             return "Password must contain at least 1 uppercase letter, 1 lowercase letter, 1 number, and 1 special character.";
         }
         return null;
+    }
+
+    private String normalizeEmail(String email) {
+        return email == null ? "" : email.trim().toLowerCase();
+    }
+
+    private String normalizeMobile(String mobile) {
+        return mobile == null ? "" : mobile.replaceAll("\\D", "");
+    }
+
+    private String createAndSaveOtp(String target, String channel) {
+        String otp = String.format("%06d", OTP_RANDOM.nextInt(1_000_000));
+        OtpVerification record = new OtpVerification();
+        record.setTarget(target);
+        record.setChannel(channel);
+        record.setOtpCode(otp);
+        record.setVerified(false);
+        record.setCreatedAt(LocalDateTime.now());
+        record.setExpiresAt(LocalDateTime.now().plusMinutes(OTP_EXPIRY_MINUTES));
+        otpRepository.save(record);
+        return otp;
+    }
+
+    private String verifyChannelOtp(String target, String channel, String otpInput, String label) {
+        if (otpInput == null || otpInput.isEmpty()) {
+            return "Please enter the " + label + " OTP.";
+        }
+        Optional<OtpVerification> latestOpt = otpRepository.findTopByTargetAndChannelOrderByCreatedAtDesc(target, channel);
+        if (latestOpt.isEmpty()) {
+            return "No OTP requested for " + label + ". Please click Send OTP first.";
+        }
+        OtpVerification record = latestOpt.get();
+        if (record.getExpiresAt().isBefore(LocalDateTime.now())) {
+            return label + " OTP has expired. Please request a new OTP.";
+        }
+        if (!record.getOtpCode().equals(otpInput)) {
+            return "Invalid " + label + " OTP. Please check and try again.";
+        }
+        record.setVerified(true);
+        otpRepository.save(record);
+        return null;
+    }
+
+    private boolean hasVerifiedOtp(String target, String channel) {
+        Optional<OtpVerification> opt = otpRepository.findTopByTargetAndChannelAndVerifiedTrueOrderByCreatedAtDesc(target, channel);
+        return opt.isPresent() && opt.get().getExpiresAt().isAfter(LocalDateTime.now());
     }
 }

@@ -22,6 +22,10 @@ public class User {
 
     private String mobileNumber;
 
+    private Boolean emailVerified = false;
+
+    private Boolean mobileVerified = false;
+
     @Column(nullable = false)
     private String role; // "ROLE_CANDIDATE" or "ROLE_ADMIN"
 
@@ -43,6 +47,12 @@ public class User {
 
     public String getMobileNumber() { return mobileNumber; }
     public void setMobileNumber(String mobileNumber) { this.mobileNumber = mobileNumber; }
+
+    public Boolean getEmailVerified() { return emailVerified; }
+    public void setEmailVerified(Boolean emailVerified) { this.emailVerified = emailVerified; }
+
+    public Boolean getMobileVerified() { return mobileVerified; }
+    public void setMobileVerified(Boolean mobileVerified) { this.mobileVerified = mobileVerified; }
 
     public String getRole() { return role; }
     public void setRole(String role) { this.role = role; }

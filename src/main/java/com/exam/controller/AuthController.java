@@ -25,7 +25,8 @@ import com.exam.service.OtpDeliveryService;
 public class AuthController {
 
     private static final SecureRandom OTP_RANDOM = new SecureRandom();
-    private static final int OTP_EXPIRY_MINUTES = 10;
+    private static final int OTP_EXPIRY_SECONDS = 30;
+    private static final int VERIFIED_SESSION_MINUTES = 15;
 
     private final JwtUtil jwtUtil;
     private final UserRepository userRepository;
@@ -76,8 +77,8 @@ public class AuthController {
 
         return ResponseEntity.ok(Map.of(
                 "success", true,
-                "expiresInMinutes", OTP_EXPIRY_MINUTES,
-                "message", "6-digit OTP sent to " + cleanEmail + ". Please check your Gmail inbox."));
+                "expiresInSeconds", OTP_EXPIRY_SECONDS,
+                "message", "6-digit OTP sent to " + cleanEmail + ". Enter it within 30 seconds."));
     }
 
     // 2A-2. Step 1 Verify: Verify Gmail / Email OTP
@@ -124,8 +125,8 @@ public class AuthController {
 
         return ResponseEntity.ok(Map.of(
                 "success", true,
-                "expiresInMinutes", OTP_EXPIRY_MINUTES,
-                "message", "6-digit SMS OTP sent to your Mobile Number. Please check your phone messages."));
+                "expiresInSeconds", OTP_EXPIRY_SECONDS,
+                "message", "6-digit SMS OTP sent to your Mobile Number. Enter it within 30 seconds."));
     }
 
     // 2B-2. Step 2 Verify: Verify Mobile Number OTP
@@ -175,8 +176,8 @@ public class AuthController {
 
         Map<String, Object> response = new HashMap<>();
         response.put("success", true);
-        response.put("expiresInMinutes", OTP_EXPIRY_MINUTES);
-        response.put("message", "OTPs sent to your Gmail inbox and Mobile Number (valid for 10 minutes).");
+        response.put("expiresInSeconds", OTP_EXPIRY_SECONDS);
+        response.put("message", "OTPs sent to your Gmail inbox and Mobile Number (valid for 30 seconds).");
         return ResponseEntity.ok(response);
     }
 
@@ -367,7 +368,7 @@ public class AuthController {
         record.setOtpCode(otp);
         record.setVerified(false);
         record.setCreatedAt(LocalDateTime.now());
-        record.setExpiresAt(LocalDateTime.now().plusMinutes(OTP_EXPIRY_MINUTES));
+        record.setExpiresAt(LocalDateTime.now().plusSeconds(OTP_EXPIRY_SECONDS));
         otpRepository.save(record);
         return otp;
     }
@@ -382,7 +383,8 @@ public class AuthController {
         }
         OtpVerification record = latestOpt.get();
         if (record.getExpiresAt().isBefore(LocalDateTime.now())) {
-            return label + " OTP has expired. Please request a new OTP.";
+            String targetLabel = "EMAIL".equals(channel) ? "Gmail" : "Mobile Number";
+            return label + " OTP expired (30 seconds completed). Please resend OTP on the same " + targetLabel + ".";
         }
         if (!record.getOtpCode().equals(otpInput)) {
             return "Invalid " + label + " OTP. Please check and try again.";
@@ -394,6 +396,6 @@ public class AuthController {
 
     private boolean hasVerifiedOtp(String target, String channel) {
         Optional<OtpVerification> opt = otpRepository.findTopByTargetAndChannelAndVerifiedTrueOrderByCreatedAtDesc(target, channel);
-        return opt.isPresent() && opt.get().getExpiresAt().isAfter(LocalDateTime.now());
+        return opt.isPresent() && opt.get().getCreatedAt().plusMinutes(VERIFIED_SESSION_MINUTES).isAfter(LocalDateTime.now());
     }
 }

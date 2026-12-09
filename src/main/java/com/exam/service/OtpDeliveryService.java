@@ -64,7 +64,7 @@ public class OtpDeliveryService {
             msg.setText(
                     "Dear Candidate,\n\n"
                     + "Your 6-digit OTP for Email verification on the BSF Recruitment & Examination Portal is: " + otp + "\n\n"
-                    + "This OTP is valid for 10 minutes. Do not share it with anyone.\n\n"
+                    + "This OTP is valid for 30 seconds. Do not share it with anyone.\n\n"
                     + "Regards,\nBSF Examination Cell");
             sender.send(msg);
         } catch (Exception e) {
@@ -109,7 +109,7 @@ public class OtpDeliveryService {
     private void sendViaTwilio(String mobileNumber, String otp) {
         try {
             String formattedPhone = mobileNumber.startsWith("+") ? mobileNumber : "+91" + mobileNumber;
-            String bodyText = "Your BSF Portal Mobile Verification OTP is " + otp + ". Valid for 10 minutes.";
+            String bodyText = "Your BSF Portal Mobile Verification OTP is " + otp + ". Valid for 30 seconds.";
             String form = "To=" + encode(formattedPhone)
                     + "&From=" + encode(twilioFrom.trim())
                     + "&Body=" + encode(bodyText);

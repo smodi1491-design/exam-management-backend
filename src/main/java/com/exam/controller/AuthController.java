@@ -25,7 +25,7 @@ import com.exam.service.OtpDeliveryService;
 public class AuthController {
 
     private static final SecureRandom OTP_RANDOM = new SecureRandom();
-    private static final int OTP_EXPIRY_SECONDS = 30;
+    private static final int OTP_EXPIRY_SECONDS = 60;
     private static final int VERIFIED_SESSION_MINUTES = 15;
 
     private final JwtUtil jwtUtil;
@@ -68,17 +68,18 @@ public class AuthController {
             return ResponseEntity.badRequest().body(Map.of("success", false, "message", "Email is already registered"));
         }
 
-        String otp = createAndSaveOtp(cleanEmail, "EMAIL");
+        String otp = generateSixDigitOtp();
         try {
             otpDeliveryService.sendEmailOtp(cleanEmail, otp);
         } catch (IllegalStateException ex) {
             return ResponseEntity.status(503).body(Map.of("success", false, "message", ex.getMessage()));
         }
+        saveOtpRecord(cleanEmail, "EMAIL", otp);
 
         return ResponseEntity.ok(Map.of(
                 "success", true,
                 "expiresInSeconds", OTP_EXPIRY_SECONDS,
-                "message", "6-digit OTP sent to " + cleanEmail + ". Enter it within 30 seconds."));
+                "message", "6-digit OTP sent to " + cleanEmail + ". Enter it within 1 minute (60 seconds)."));
     }
 
     // 2A-2. Step 1 Verify: Verify Gmail / Email OTP
@@ -116,17 +117,18 @@ public class AuthController {
             return ResponseEntity.badRequest().body(Map.of("success", false, "message", "Please enter a valid 10-digit Mobile Number."));
         }
 
-        String otp = createAndSaveOtp(cleanMobile, "MOBILE");
+        String otp = generateSixDigitOtp();
         try {
             otpDeliveryService.sendMobileOtp(cleanMobile, otp);
         } catch (IllegalStateException ex) {
             return ResponseEntity.status(503).body(Map.of("success", false, "message", ex.getMessage()));
         }
+        saveOtpRecord(cleanMobile, "MOBILE", otp);
 
         return ResponseEntity.ok(Map.of(
                 "success", true,
                 "expiresInSeconds", OTP_EXPIRY_SECONDS,
-                "message", "6-digit SMS OTP sent to your Mobile Number. Enter it within 30 seconds."));
+                "message", "6-digit SMS OTP sent to your Mobile Number. Enter it within 1 minute (60 seconds)."));
     }
 
     // 2B-2. Step 2 Verify: Verify Mobile Number OTP
@@ -165,19 +167,21 @@ public class AuthController {
             return ResponseEntity.badRequest().body(Map.of("success", false, "message", "Email is already registered"));
         }
 
-        String emailOtp = createAndSaveOtp(cleanEmail, "EMAIL");
-        String mobileOtp = createAndSaveOtp(cleanMobile, "MOBILE");
+        String emailOtp = generateSixDigitOtp();
+        String mobileOtp = generateSixDigitOtp();
         try {
             otpDeliveryService.sendEmailOtp(cleanEmail, emailOtp);
             otpDeliveryService.sendMobileOtp(cleanMobile, mobileOtp);
         } catch (IllegalStateException ex) {
             return ResponseEntity.status(503).body(Map.of("success", false, "message", ex.getMessage()));
         }
+        saveOtpRecord(cleanEmail, "EMAIL", emailOtp);
+        saveOtpRecord(cleanMobile, "MOBILE", mobileOtp);
 
         Map<String, Object> response = new HashMap<>();
         response.put("success", true);
         response.put("expiresInSeconds", OTP_EXPIRY_SECONDS);
-        response.put("message", "OTPs sent to your Gmail inbox and Mobile Number (valid for 30 seconds).");
+        response.put("message", "OTPs sent to your Gmail inbox and Mobile Number (valid for 1 minute).");
         return ResponseEntity.ok(response);
     }
 
@@ -360,8 +364,11 @@ public class AuthController {
         return mobile == null ? "" : mobile.replaceAll("\\D", "");
     }
 
-    private String createAndSaveOtp(String target, String channel) {
-        String otp = String.format("%06d", OTP_RANDOM.nextInt(1_000_000));
+    private String generateSixDigitOtp() {
+        return String.format("%06d", OTP_RANDOM.nextInt(1_000_000));
+    }
+
+    private void saveOtpRecord(String target, String channel, String otp) {
         OtpVerification record = new OtpVerification();
         record.setTarget(target);
         record.setChannel(channel);
@@ -370,7 +377,6 @@ public class AuthController {
         record.setCreatedAt(LocalDateTime.now());
         record.setExpiresAt(LocalDateTime.now().plusSeconds(OTP_EXPIRY_SECONDS));
         otpRepository.save(record);
-        return otp;
     }
 
     private String verifyChannelOtp(String target, String channel, String otpInput, String label) {
@@ -384,7 +390,7 @@ public class AuthController {
         OtpVerification record = latestOpt.get();
         if (record.getExpiresAt().isBefore(LocalDateTime.now())) {
             String targetLabel = "EMAIL".equals(channel) ? "Gmail" : "Mobile Number";
-            return label + " OTP expired (30 seconds completed). Please resend OTP on the same " + targetLabel + ".";
+            return label + " OTP expired (1 minute completed). Please click Resend OTP on the same " + targetLabel + ".";
         }
         if (!record.getOtpCode().equals(otpInput)) {
             return "Invalid " + label + " OTP. Please check and try again.";

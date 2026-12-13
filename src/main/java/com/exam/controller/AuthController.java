@@ -99,7 +99,7 @@ public class AuthController {
         return ResponseEntity.ok(Map.of(
                 "success", true,
                 "emailVerified", true,
-                "message", "Gmail / Email verified! Now verify your Mobile Number OTP."));
+                "message", "Gmail / Email OTP verified! Enter your 10-digit Mobile Number and Password to complete registration."));
     }
 
     // 2B-1. Step 2: Send Mobile OTP (after Gmail / Email is verified)
@@ -214,7 +214,7 @@ public class AuthController {
                 "message", "Gmail/Email OTP and Mobile Number OTP verified successfully!"));
     }
 
-    // 2C. Candidate Registration (requires verified Email OTP + Mobile OTP)
+    // 2C. Candidate Registration (requires verified Gmail/Email OTP + valid 10-digit Mobile)
     @PostMapping("/register")
     public ResponseEntity<?> registerCandidate(@RequestBody Map<String, String> request) {
         String cleanEmail = normalizeEmail(request.get("email"));
@@ -235,10 +235,10 @@ public class AuthController {
             return ResponseEntity.badRequest().body(Map.of("success", false, "message", "Email is already registered"));
         }
 
-        if (!hasVerifiedOtp(cleanEmail, "EMAIL") || !hasVerifiedOtp(cleanMobile, "MOBILE")) {
+        if (!hasVerifiedOtp(cleanEmail, "EMAIL")) {
             return ResponseEntity.badRequest().body(Map.of(
                     "success", false,
-                    "message", "Please verify both Gmail/Email OTP and Mobile Number OTP before completing registration."));
+                    "message", "Please verify your Gmail / Email OTP before completing registration."));
         }
 
         User user = new User();
@@ -247,7 +247,7 @@ public class AuthController {
         user.setFullName(fullName.trim());
         user.setMobileNumber(cleanMobile);
         user.setEmailVerified(true);
-        user.setMobileVerified(true);
+        user.setMobileVerified(hasVerifiedOtp(cleanMobile, "MOBILE"));
         user.setRole("ROLE_CANDIDATE");
 
         userRepository.save(user);
@@ -255,8 +255,8 @@ public class AuthController {
         return ResponseEntity.ok(Map.of(
                 "success", true,
                 "emailVerified", true,
-                "mobileVerified", true,
-                "message", "Registration successful! Email and Mobile verified."));
+                "mobileVerified", Boolean.TRUE.equals(user.getMobileVerified()),
+                "message", "Registration successful! Gmail OTP verified and Mobile Number saved."));
     }
 
     // 3. Candidate / User Login

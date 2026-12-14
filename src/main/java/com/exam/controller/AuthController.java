@@ -99,7 +99,7 @@ public class AuthController {
         return ResponseEntity.ok(Map.of(
                 "success", true,
                 "emailVerified", true,
-                "message", "Gmail / Email OTP verified! Enter your 10-digit Mobile Number and Password to complete registration."));
+                "message", "Gmail / Email OTP verified! Now send and verify your Mobile Number OTP."));
     }
 
     // 2B-1. Step 2: Send Mobile OTP (after Gmail / Email is verified)
@@ -235,10 +235,10 @@ public class AuthController {
             return ResponseEntity.badRequest().body(Map.of("success", false, "message", "Email is already registered"));
         }
 
-        if (!hasVerifiedOtp(cleanEmail, "EMAIL")) {
+        if (!hasVerifiedOtp(cleanEmail, "EMAIL") || !hasVerifiedOtp(cleanMobile, "MOBILE")) {
             return ResponseEntity.badRequest().body(Map.of(
                     "success", false,
-                    "message", "Please verify your Gmail / Email OTP before completing registration."));
+                    "message", "Please verify both Gmail/Email OTP and Mobile Number OTP before completing registration."));
         }
 
         User user = new User();
@@ -247,7 +247,7 @@ public class AuthController {
         user.setFullName(fullName.trim());
         user.setMobileNumber(cleanMobile);
         user.setEmailVerified(true);
-        user.setMobileVerified(hasVerifiedOtp(cleanMobile, "MOBILE"));
+        user.setMobileVerified(true);
         user.setRole("ROLE_CANDIDATE");
 
         userRepository.save(user);
@@ -255,8 +255,8 @@ public class AuthController {
         return ResponseEntity.ok(Map.of(
                 "success", true,
                 "emailVerified", true,
-                "mobileVerified", Boolean.TRUE.equals(user.getMobileVerified()),
-                "message", "Registration successful! Gmail OTP verified and Mobile Number saved."));
+                "mobileVerified", true,
+                "message", "Registration successful! Gmail and Mobile Number OTP verified."));
     }
 
     // 3. Candidate / User Login
